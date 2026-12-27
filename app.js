@@ -1,0 +1,188 @@
+(() => {
+  const form = document.querySelector('#size-form');
+  const grid = document.querySelector('#grid');
+  const buttons = [...document.querySelectorAll('.mode-button')];
+  const hint = document.querySelector('#mode-hint');
+  const modeLabel = document.querySelector('#mode-label');
+  const boardSize = document.querySelector('#board-size');
+  const hints = {
+    fill: 'Click a square to fill or clear it.',
+    letter: 'Tap an empty square to add a letter. Tap a letter, then an empty square, to move it.',
+    wall: 'Click an inside grid line to add or remove a wall.'
+  };
+  let mode = 'fill';
+  let rows = 8;
+  let cols = 8;
+  let cells = [];
+  let selectedCell = null;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('murdoku-paper-save') || 'null');
+    if (saved && Number.isInteger(saved.rows) && Number.isInteger(saved.cols) && saved.rows >= 1 && saved.rows <= 24 && saved.cols >= 1 && saved.cols <= 24 && Array.isArray(saved.cells) && saved.cells.length === saved.rows * saved.cols) {
+      rows = saved.rows;
+      cols = saved.cols;
+      cells = saved.cells.map(cell => ({ filled: Boolean(cell.filled), letter: typeof cell.letter === 'string' ? cell.letter.slice(0, 1) : '', wallRight: Boolean(cell.wallRight), wallBottom: Boolean(cell.wallBottom), element: null }));
+      document.querySelector('#height').value = rows;
+      document.querySelector('#width').value = cols;
+    }
+  } catch (_) { /* Start with an empty grid if local data is unavailable. */ }
+
+  function saveGrid() {
+    try {
+      localStorage.setItem('murdoku-paper-save', JSON.stringify({ rows, cols, cells: cells.map(({ filled, letter, wallRight, wallBottom }) => ({ filled, letter, wallRight, wallBottom })) }));
+    } catch (_) { /* The puzzle remains usable if storage is disabled. */ }
+  }
+
+  function setMode(next) {
+    mode = next;
+    buttons.forEach(button => {
+      const active = button.dataset.mode === mode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    hint.textContent = hints[mode];
+    modeLabel.textContent = `${mode === 'letter' ? 'Letter' : mode[0].toUpperCase() + mode.slice(1)} mode`;
+    grid.dataset.mode = mode;
+  }
+
+  function refreshRelated() {
+    const letterRows = new Set();
+    const letterCols = new Set();
+    cells.forEach((cell, index) => {
+      if (cell.letter) {
+        letterRows.add(Math.floor(index / cols));
+        letterCols.add(index % cols);
+      }
+    });
+    cells.forEach((cell, index) => {
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      cell.element.classList.toggle('related', (letterRows.has(row) || letterCols.has(col)) && !cell.filled);
+      cell.element.classList.toggle('filled', cell.filled);
+      cell.element.classList.toggle('lettered', Boolean(cell.letter));
+      cell.element.classList.toggle('selected-letter', cell === selectedCell);
+      cell.element.classList.toggle('wall-right', cell.wallRight);
+      cell.element.classList.toggle('wall-bottom', cell.wallBottom);
+      cell.element.textContent = cell.letter || '';
+      cell.element.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}${cell.filled ? ', filled' : ''}${cell.letter ? `, letter ${cell.letter}` : ''}`);
+    });
+    saveGrid();
+  }
+
+  function editLetter(cell) {
+    if (mode !== 'letter' || cell.filled) return;
+    selectedCell = null;
+    const value = window.prompt('Enter a letter (leave blank to clear):', cell.letter || '');
+    if (value === null) { refreshRelated(); return; }
+    cell.letter = value.trim().slice(0, 1).toLocaleUpperCase();
+    refreshRelated();
+  }
+
+  function makeGrid(height, width, restore = false) {
+    rows = height;
+    cols = width;
+    if (!restore || cells.length !== rows * cols) cells = Array.from({ length: rows * cols }, () => ({ filled: false, letter: '', wallRight: false, wallBottom: false, element: null }));
+    grid.replaceChildren();
+    grid.style.setProperty('--rows', rows);
+    grid.style.setProperty('--cols', cols);
+    grid.setAttribute('aria-rowcount', rows);
+    grid.setAttribute('aria-colcount', cols);
+    boardSize.textContent = `${rows} × ${cols}`;
+    cells.forEach((cell, index) => {
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cell';
+      button.setAttribute('role', 'gridcell');
+      button.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}`);
+      if (col === cols - 1) button.classList.add('last-col');
+      if (row === rows - 1) button.classList.add('last-row');
+      button.addEventListener('click', () => {
+        if (mode === 'fill' && !cell.letter) {
+          cell.filled = !cell.filled;
+          refreshRelated();
+        } else if (mode === 'letter') {
+          if (selectedCell) {
+            if (selectedCell === cell) editLetter(cell);
+            else if (!cell.filled && !cell.letter) {
+              cell.letter = selectedCell.letter;
+              selectedCell.letter = '';
+              selectedCell = null;
+              refreshRelated();
+            }
+          } else if (cell.letter) {
+            selectedCell = cell;
+            hint.textContent = 'Letter selected. Tap an empty square to move it, or tap it again to edit.';
+            refreshRelated();
+          } else editLetter(cell);
+        }
+      });
+      button.draggable = true;
+      button.addEventListener('dragstart', event => {
+        if (!cell.letter || mode !== 'letter') { event.preventDefault(); return; }
+        event.dataTransfer.setData('text/plain', String(index));
+        event.dataTransfer.effectAllowed = 'move';
+      });
+      button.addEventListener('dragover', event => {
+        if (mode === 'letter') event.preventDefault();
+      });
+      button.addEventListener('drop', event => {
+        event.preventDefault();
+        if (mode !== 'letter' || cell.filled || cell.letter) return;
+        const sourceIndex = Number(event.dataTransfer.getData('text/plain'));
+        const source = cells[sourceIndex];
+        if (!source || !source.letter) return;
+        cell.letter = source.letter;
+        source.letter = '';
+        refreshRelated();
+      });
+      cell.element = button;
+      grid.append(button);
+    });
+    refreshRelated();
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const height = Number(document.querySelector('#height').value);
+    const width = Number(document.querySelector('#width').value);
+    if (!Number.isInteger(height) || !Number.isInteger(width) || height < 1 || width < 1 || height > 24 || width > 24) return;
+    selectedCell = null;
+    makeGrid(height, width);
+  });
+  buttons.forEach(button => button.addEventListener('click', () => { selectedCell = null; setMode(button.dataset.mode); refreshRelated(); }));
+  document.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || /input|textarea/i.test(document.activeElement?.tagName || '')) return;
+    const shortcut = { '1': 'fill', '2': 'letter', '3': 'wall' }[event.key];
+    if (shortcut) setMode(shortcut);
+  });
+  grid.addEventListener('click', event => {
+    if (mode !== 'wall') return;
+    const cell = event.target.closest('.cell');
+    if (!cell) return;
+    const index = cells.findIndex(item => item.element === cell);
+    const rect = cell.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const nearRight = x >= rect.width - Math.min(12, rect.width * .22) && index % cols < cols - 1;
+    const nearBottom = y >= rect.height - Math.min(12, rect.height * .22) && Math.floor(index / cols) < rows - 1;
+    if (nearRight && (!nearBottom || x / rect.width > y / rect.height)) cells[index].wallRight = !cells[index].wallRight;
+    else if (nearBottom) cells[index].wallBottom = !cells[index].wallBottom;
+    else if (index % cols > 0 && x <= Math.min(12, rect.width * .22)) cells[index - 1].wallRight = !cells[index - 1].wallRight;
+    else if (Math.floor(index / cols) > 0 && y <= Math.min(12, rect.height * .22)) cells[index - cols].wallBottom = !cells[index - cols].wallBottom;
+    else return;
+    refreshRelated();
+  });
+
+  makeGrid(rows, cols, true);
+  setMode(mode);
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  if (!window.matchMedia('(display-mode: standalone)').matches && !localStorage.getItem('murdoku-install-tip-dismissed')) {
+    const tip = document.querySelector('#install-tip');
+    tip.hidden = false;
+    tip.addEventListener('click', () => { tip.hidden = true; localStorage.setItem('murdoku-install-tip-dismissed', '1'); });
+  }
+})();
