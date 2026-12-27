@@ -5,8 +5,24 @@
   const hint = document.querySelector('#mode-hint');
   const modeLabel = document.querySelector('#mode-label');
   const boardSize = document.querySelector('#board-size');
+  const paletteSwatches = document.querySelector('#palette-swatches');
+  const selectedColorName = document.querySelector('#selected-color-name');
+  const fillColors = [
+    { name: 'Ink', value: '#20252b' },
+    { name: 'Rose', value: '#f4c2cc' },
+    { name: 'Peach', value: '#f7d1ba' },
+    { name: 'Butter', value: '#f2e4a6' },
+    { name: 'Sage', value: '#c7d9b2' },
+    { name: 'Mint', value: '#bfe3d0' },
+    { name: 'Aqua', value: '#b9e3e5' },
+    { name: 'Sky', value: '#bfd9f2' },
+    { name: 'Periwinkle', value: '#c5c9ef' },
+    { name: 'Lilac', value: '#d4c5ee' },
+    { name: 'Blush', value: '#ebc6df' }
+  ];
+  const paletteButtons = [];
   const hints = {
-    fill: 'Click a square to fill or clear it.',
+    fill: 'Click a square to fill or clear it. Choose a shade above.',
     letter: 'Tap an empty square to add a letter. Drag a letter or tap it, then tap an empty square, to move it.',
     wall: 'Click an inside grid line to add or remove a wall.'
   };
@@ -14,6 +30,7 @@
   let rows = 8;
   let cols = 8;
   let cells = [];
+  let selectedFill = fillColors[0].value;
   let selectedCell = null;
   let touchLetterDrag = null;
   let suppressedClick = null;
@@ -23,7 +40,8 @@
     if (saved && Number.isInteger(saved.rows) && Number.isInteger(saved.cols) && saved.rows >= 1 && saved.rows <= 24 && saved.cols >= 1 && saved.cols <= 24 && Array.isArray(saved.cells) && saved.cells.length === saved.rows * saved.cols) {
       rows = saved.rows;
       cols = saved.cols;
-      cells = saved.cells.map(cell => ({ filled: Boolean(cell.filled), letter: typeof cell.letter === 'string' ? cell.letter.slice(0, 1) : '', wallRight: Boolean(cell.wallRight), wallBottom: Boolean(cell.wallBottom), element: null }));
+      if (fillColors.some(color => color.value === saved.fillColor)) selectedFill = saved.fillColor;
+      cells = saved.cells.map(cell => ({ filled: Boolean(cell.filled), fillColor: fillColors.some(color => color.value === cell.fillColor) ? cell.fillColor : cell.filled ? fillColors[0].value : '', letter: typeof cell.letter === 'string' ? cell.letter.slice(0, 1) : '', wallRight: Boolean(cell.wallRight), wallBottom: Boolean(cell.wallBottom), element: null }));
       document.querySelector('#height').value = rows;
       document.querySelector('#width').value = cols;
     }
@@ -31,7 +49,7 @@
 
   function saveGrid() {
     try {
-      localStorage.setItem('murdoku-paper-save', JSON.stringify({ rows, cols, cells: cells.map(({ filled, letter, wallRight, wallBottom }) => ({ filled, letter, wallRight, wallBottom })) }));
+      localStorage.setItem('murdoku-paper-save', JSON.stringify({ rows, cols, fillColor: selectedFill, cells: cells.map(({ filled, fillColor, letter, wallRight, wallBottom }) => ({ filled, fillColor, letter, wallRight, wallBottom })) }));
     } catch (_) { /* The puzzle remains usable if storage is disabled. */ }
   }
 
@@ -46,6 +64,27 @@
     modeLabel.textContent = `${mode === 'letter' ? 'Letter' : mode[0].toUpperCase() + mode.slice(1)} mode`;
     grid.dataset.mode = mode;
   }
+
+  function selectFillColor(color) {
+    selectedFill = color.value;
+    selectedColorName.textContent = color.name;
+    paletteButtons.forEach(({ button, option }) => button.setAttribute('aria-pressed', String(option.value === selectedFill)));
+    saveGrid();
+  }
+
+  selectedColorName.textContent = fillColors.find(color => color.value === selectedFill)?.name || fillColors[0].name;
+  fillColors.forEach(color => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'palette-swatch';
+    button.style.backgroundColor = color.value;
+    button.title = color.name;
+    button.setAttribute('aria-label', `${color.name} fill color`);
+    button.setAttribute('aria-pressed', String(color.value === selectedFill));
+    button.addEventListener('click', () => selectFillColor(color));
+    paletteButtons.push({ button, option: color });
+    paletteSwatches.append(button);
+  });
 
   function refreshRelated() {
     const letterRows = new Set();
@@ -65,6 +104,8 @@
       cell.element.classList.toggle('selected-letter', cell === selectedCell);
       cell.element.classList.toggle('wall-right', cell.wallRight);
       cell.element.classList.toggle('wall-bottom', cell.wallBottom);
+      cell.element.style.setProperty('--fill-color', cell.fillColor || fillColors[0].value);
+      cell.element.style.setProperty('--fill-ink', cell.fillColor === fillColors[0].value ? '#fff' : '#293747');
       cell.element.textContent = cell.letter || '';
       cell.element.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}${cell.filled ? ', filled' : ''}${cell.letter ? `, letter ${cell.letter}` : ''}`);
     });
@@ -83,7 +124,7 @@
   function makeGrid(height, width, restore = false) {
     rows = height;
     cols = width;
-    if (!restore || cells.length !== rows * cols) cells = Array.from({ length: rows * cols }, () => ({ filled: false, letter: '', wallRight: false, wallBottom: false, element: null }));
+    if (!restore || cells.length !== rows * cols) cells = Array.from({ length: rows * cols }, () => ({ filled: false, fillColor: '', letter: '', wallRight: false, wallBottom: false, element: null }));
     grid.replaceChildren();
     grid.style.setProperty('--rows', rows);
     grid.style.setProperty('--cols', cols);
@@ -104,6 +145,7 @@
         if (suppressedClick && Date.now() < suppressedClick.until && suppressedClick.cells.has(button)) return;
         if (mode === 'fill' && !cell.letter) {
           cell.filled = !cell.filled;
+          cell.fillColor = cell.filled ? selectedFill : '';
           refreshRelated();
         } else if (mode === 'letter') {
           if (selectedCell) {
