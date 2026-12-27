@@ -76,7 +76,7 @@
   }
 
   function slightlyDarken(hex) {
-    return `#${[1, 3, 5].map(index => Math.round(parseInt(hex.slice(index, index + 2), 16) * 0.9).toString(16).padStart(2, '0')).join('')}`;
+    return `#${[1, 3, 5].map(index => Math.round(parseInt(hex.slice(index, index + 2), 16) * 0.82).toString(16).padStart(2, '0')).join('')}`;
   }
 
   function canHoldLetter(cell) {
