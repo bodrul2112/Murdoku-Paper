@@ -7,7 +7,7 @@
   const boardSize = document.querySelector('#board-size');
   const hints = {
     fill: 'Click a square to fill or clear it.',
-    letter: 'Tap an empty square to add a letter. Tap a letter, then an empty square, to move it.',
+    letter: 'Tap an empty square to add a letter. Drag a letter or tap it, then tap an empty square, to move it.',
     wall: 'Click an inside grid line to add or remove a wall.'
   };
   let mode = 'fill';
@@ -15,6 +15,8 @@
   let cols = 8;
   let cells = [];
   let selectedCell = null;
+  let touchLetterDrag = null;
+  let suppressedClick = null;
 
   try {
     const saved = JSON.parse(localStorage.getItem('murdoku-paper-save') || 'null');
@@ -99,6 +101,7 @@
       if (col === cols - 1) button.classList.add('last-col');
       if (row === rows - 1) button.classList.add('last-row');
       button.addEventListener('click', () => {
+        if (suppressedClick && Date.now() < suppressedClick.until && suppressedClick.cells.has(button)) return;
         if (mode === 'fill' && !cell.letter) {
           cell.filled = !cell.filled;
           refreshRelated();
@@ -117,6 +120,10 @@
             refreshRelated();
           } else editLetter(cell);
         }
+      });
+      button.addEventListener('pointerdown', event => {
+        if (mode !== 'letter' || event.pointerType === 'mouse' || !event.isPrimary || !cell.letter) return;
+        touchLetterDrag = { source: cell, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dragging: false, target: null };
       });
       button.draggable = true;
       button.addEventListener('dragstart', event => {
@@ -152,6 +159,45 @@
     makeGrid(height, width);
   });
   buttons.forEach(button => button.addEventListener('click', () => { selectedCell = null; setMode(button.dataset.mode); refreshRelated(); }));
+  document.addEventListener('pointermove', event => {
+    if (!touchLetterDrag || event.pointerId !== touchLetterDrag.pointerId) return;
+    const distance = Math.hypot(event.clientX - touchLetterDrag.startX, event.clientY - touchLetterDrag.startY);
+    if (!touchLetterDrag.dragging && distance < 8) return;
+    touchLetterDrag.dragging = true;
+    event.preventDefault();
+    const element = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cell');
+    const target = element ? cells.find(item => item.element === element) : null;
+    const validTarget = target && target !== touchLetterDrag.source && !target.filled && !target.letter ? target : null;
+    if (touchLetterDrag.target?.element) touchLetterDrag.target.element.classList.remove('drop-target');
+    touchLetterDrag.target = validTarget;
+    if (validTarget) validTarget.element.classList.add('drop-target');
+    touchLetterDrag.source.element.classList.toggle('drag-source', true);
+  }, { passive: false });
+  document.addEventListener('pointerup', event => {
+    if (!touchLetterDrag || event.pointerId !== touchLetterDrag.pointerId) return;
+    const drag = touchLetterDrag;
+    touchLetterDrag = null;
+    drag.source.element.classList.remove('drag-source');
+    if (drag.target?.element) drag.target.element.classList.remove('drop-target');
+    if (drag.dragging) {
+      const element = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cell');
+      const target = element ? cells.find(item => item.element === element) : null;
+      const finalTarget = target && target !== drag.source && !target.filled && !target.letter ? target : null;
+      if (finalTarget && drag.source.letter) {
+        finalTarget.letter = drag.source.letter;
+        drag.source.letter = '';
+        selectedCell = null;
+        refreshRelated();
+      }
+      suppressedClick = { cells: new Set([drag.source.element, finalTarget?.element, drag.target?.element].filter(Boolean)), until: Date.now() + 500 };
+    }
+  });
+  document.addEventListener('pointercancel', event => {
+    if (!touchLetterDrag || event.pointerId !== touchLetterDrag.pointerId) return;
+    touchLetterDrag.source.element.classList.remove('drag-source');
+    touchLetterDrag.target?.element?.classList.remove('drop-target');
+    touchLetterDrag = null;
+  });
   document.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || /input|textarea/i.test(document.activeElement?.tagName || '')) return;
     const shortcut = { '1': 'fill', '2': 'letter', '3': 'wall' }[event.key];

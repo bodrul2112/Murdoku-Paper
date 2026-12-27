@@ -1,4 +1,4 @@
-const CACHE_NAME = 'murdoku-paper-v1';
+const CACHE_NAME = 'murdoku-paper-v2';
 const APP_FILES = [
   './',
   './index.html',
