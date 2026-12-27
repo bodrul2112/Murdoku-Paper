@@ -2,7 +2,7 @@
 
 A small, installable web app for keeping track of Murdoku puzzles. It uses plain HTML, CSS, and JavaScript, so it does not need a build step or a package install.
 
-**Current version:** `0.0.7`  
+**Current version:** `0.0.10`  
 **Live page:** [https://bodrul2112.github.io/Murdoku-Paper/](https://bodrul2112.github.io/Murdoku-Paper/)
 
 For each update, increase the last version number by `0.0.1` and update the version badge in `index.html`, this README, and `CACHE_NAME` in `sw.js`. The cache name change prompts installed copies to refresh their cached files.

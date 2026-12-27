@@ -22,7 +22,7 @@
   ];
   const paletteButtons = [];
   const hints = {
-    fill: 'Click a square to fill or clear it. Choose a shade above.',
+    fill: 'Choose a shade, then click a square to apply it or clear a matching fill. Pastels can sit under letters.',
     letter: 'Tap an empty square to add a letter. Drag a letter or tap it, then tap an empty square, to move it.',
     wall: 'Click an inside grid line to add or remove a wall.'
   };
@@ -72,6 +72,14 @@
     saveGrid();
   }
 
+  function slightlyDarken(hex) {
+    return `#${[1, 3, 5].map(index => Math.round(parseInt(hex.slice(index, index + 2), 16) * 0.9).toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  function canHoldLetter(cell) {
+    return !cell.filled || cell.fillColor !== fillColors[0].value;
+  }
+
   selectedColorName.textContent = fillColors.find(color => color.value === selectedFill)?.name || fillColors[0].name;
   fillColors.forEach(color => {
     const button = document.createElement('button');
@@ -98,7 +106,8 @@
     cells.forEach((cell, index) => {
       const row = Math.floor(index / cols);
       const col = index % cols;
-      cell.element.classList.toggle('related', (letterRows.has(row) || letterCols.has(col)) && !cell.filled);
+      const related = letterRows.has(row) || letterCols.has(col);
+      cell.element.classList.toggle('related', related);
       cell.element.classList.toggle('filled', cell.filled);
       cell.element.classList.toggle('lettered', Boolean(cell.letter));
       cell.element.classList.toggle('selected-letter', cell === selectedCell);
@@ -106,6 +115,7 @@
       cell.element.classList.toggle('wall-bottom', cell.wallBottom);
       cell.element.style.setProperty('--fill-color', cell.fillColor || fillColors[0].value);
       cell.element.style.setProperty('--fill-ink', cell.fillColor === fillColors[0].value ? '#fff' : '#293747');
+      cell.element.style.setProperty('--related-fill-color', cell.fillColor && cell.fillColor !== fillColors[0].value ? slightlyDarken(cell.fillColor) : cell.fillColor || fillColors[0].value);
       cell.element.textContent = cell.letter || '';
       cell.element.setAttribute('aria-label', `Row ${row + 1}, column ${col + 1}${cell.filled ? ', filled' : ''}${cell.letter ? `, letter ${cell.letter}` : ''}`);
     });
@@ -113,7 +123,7 @@
   }
 
   function editLetter(cell) {
-    if (mode !== 'letter' || cell.filled) return;
+    if (mode !== 'letter' || !canHoldLetter(cell)) return;
     selectedCell = null;
     const value = window.prompt('Enter a letter (leave blank to clear):', cell.letter || '');
     if (value === null) { refreshRelated(); return; }
@@ -143,14 +153,20 @@
       if (row === rows - 1) button.classList.add('last-row');
       button.addEventListener('click', () => {
         if (suppressedClick && Date.now() < suppressedClick.until && suppressedClick.cells.has(button)) return;
-        if (mode === 'fill' && !cell.letter) {
-          cell.filled = !cell.filled;
-          cell.fillColor = cell.filled ? selectedFill : '';
+        if (mode === 'fill') {
+          if (cell.letter && selectedFill === fillColors[0].value) return;
+          if (cell.filled && cell.fillColor === selectedFill) {
+            cell.filled = false;
+            cell.fillColor = '';
+          } else {
+            cell.filled = true;
+            cell.fillColor = selectedFill;
+          }
           refreshRelated();
         } else if (mode === 'letter') {
           if (selectedCell) {
             if (selectedCell === cell) editLetter(cell);
-            else if (!cell.filled && !cell.letter) {
+            else if (canHoldLetter(cell) && !cell.letter) {
               cell.letter = selectedCell.letter;
               selectedCell.letter = '';
               selectedCell = null;
@@ -174,11 +190,11 @@
         event.dataTransfer.effectAllowed = 'move';
       });
       button.addEventListener('dragover', event => {
-        if (mode === 'letter') event.preventDefault();
+        if (mode === 'letter' && canHoldLetter(cell) && !cell.letter) event.preventDefault();
       });
       button.addEventListener('drop', event => {
         event.preventDefault();
-        if (mode !== 'letter' || cell.filled || cell.letter) return;
+        if (mode !== 'letter' || !canHoldLetter(cell) || cell.letter) return;
         const sourceIndex = Number(event.dataTransfer.getData('text/plain'));
         const source = cells[sourceIndex];
         if (!source || !source.letter) return;
@@ -209,7 +225,7 @@
     event.preventDefault();
     const element = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cell');
     const target = element ? cells.find(item => item.element === element) : null;
-    const validTarget = target && target !== touchLetterDrag.source && !target.filled && !target.letter ? target : null;
+    const validTarget = target && target !== touchLetterDrag.source && canHoldLetter(target) && !target.letter ? target : null;
     if (touchLetterDrag.target?.element) touchLetterDrag.target.element.classList.remove('drop-target');
     touchLetterDrag.target = validTarget;
     if (validTarget) validTarget.element.classList.add('drop-target');
@@ -224,7 +240,7 @@
     if (drag.dragging) {
       const element = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cell');
       const target = element ? cells.find(item => item.element === element) : null;
-      const finalTarget = target && target !== drag.source && !target.filled && !target.letter ? target : null;
+      const finalTarget = target && target !== drag.source && canHoldLetter(target) && !target.letter ? target : null;
       if (finalTarget && drag.source.letter) {
         finalTarget.letter = drag.source.letter;
         drag.source.letter = '';
