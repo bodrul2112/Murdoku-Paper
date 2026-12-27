@@ -6,6 +6,8 @@ body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-
 .brand { display:flex; align-items:center; gap:13px; }
 .brand-mark { display:grid; place-items:center; width:42px; height:42px; border-radius:13px; background:#1e2b39; color:#fff; font-family:Manrope,sans-serif; font-weight:800; font-size:21px; box-shadow:0 4px 9px #1e2b3924; }
 .brand h1 { margin:0; font:800 18px Manrope,sans-serif; letter-spacing:-.45px; }
+.brand-title-row { display:flex;align-items:center;gap:9px; }
+.version-badge { padding:3px 7px;border:1px solid #dce8f5;border-radius:999px;background:#edf5fd;color:#3479bd;font:700 9px 'DM Sans',sans-serif;letter-spacing:.025em; }
 .brand p { margin:3px 0 0; color:var(--muted); font-size:12px; }
 .size-form { display:flex; align-items:end; gap:12px; }
 .size-form label { display:flex; flex-direction:column; gap:6px; color:#798492; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
@@ -48,8 +50,8 @@ body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-
 .grid[data-mode="letter"] .cell { touch-action:none; }
 .cell.drag-source { opacity:.42; }
 .cell.drop-target { outline:3px solid var(--blue); outline-offset:-3px; z-index:3; }
-.cell.wall-right { border-right:2px solid #20262d; }
-.cell.wall-bottom { border-bottom:2px solid #20262d; }
+.cell.wall-right { border-right:8px solid #20262d; }
+.cell.wall-bottom { border-bottom:8px solid #20262d; }
 .side-note { align-self:center; padding:18px 0 18px 18px; border-left:1px solid #e0e5e9; color:#8a95a1; }
 .note-icon { width:28px;height:28px;display:grid;place-items:center;margin-bottom:12px;border-radius:8px;background:#eaf2fa;color:#4386db;font-size:17px; }
 .note-title { margin:0 0 10px;color:#364452;font:700 15px/1.35 Manrope,sans-serif;letter-spacing:-.35px; }
@@ -60,6 +62,7 @@ body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-
 footer { height:45px;display:flex;align-items:center;justify-content:center;gap:7px;border-top:1px solid #e7eaee;color:#a0a8b1;font-size:9px; }
 .footer-mark { display:grid;place-items:center;width:15px;height:15px;border-radius:5px;background:#e8edf2;color:#536474;font:700 9px Manrope,sans-serif; }
 .footer-sep { color:#c5cbd1; }
+.app-version { color:#778390;font-weight:600; }
 .install-tip { position:fixed;z-index:5;left:50%;bottom:16px;transform:translateX(-50%);width:min(440px,calc(100% - 28px));padding:12px 15px;border:1px solid #dce4eb;border-radius:10px;background:#fff;box-shadow:0 8px 30px #25364720;color:#677484;font-size:12px;line-height:1.5; }
 .install-tip strong { color:#33485c; }
 @media (min-width:1200px) { .grid { grid-template-rows:repeat(var(--rows),minmax(54px,1fr)); } }
