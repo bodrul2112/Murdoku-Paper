@@ -24,7 +24,7 @@
   const hints = {
     fill: 'Choose a shade, then click a square to apply it or clear a matching fill. Pastels can sit under letters.',
     letter: 'Tap an empty square to add a letter. Drag a letter or tap it, then tap an empty square, to move it.',
-    wall: 'Click an inside grid line to add or remove a wall.'
+    wall: 'Drag across cells to outline a rectangular room. Tap an inside line to add or remove it.'
   };
   let mode = 'fill';
   let rows = 8;
@@ -33,6 +33,9 @@
   let selectedFill = fillColors[0].value;
   let selectedCell = null;
   let touchLetterDrag = null;
+  let wallDrag = null;
+  let wallPreviewCells = [];
+  let suppressWallClickUntil = 0;
   let suppressedClick = null;
 
   try {
@@ -78,6 +81,49 @@
 
   function canHoldLetter(cell) {
     return !cell.filled || cell.fillColor !== fillColors[0].value;
+  }
+
+  function clearWallPreview() {
+    wallPreviewCells.forEach(cell => cell.element.classList.remove('wall-preview'));
+    wallPreviewCells = [];
+  }
+
+  function setWallPreview(startIndex, endIndex) {
+    clearWallPreview();
+    const startRow = Math.floor(startIndex / cols);
+    const startCol = startIndex % cols;
+    const endRow = Math.floor(endIndex / cols);
+    const endCol = endIndex % cols;
+    const top = Math.min(startRow, endRow);
+    const bottom = Math.max(startRow, endRow);
+    const left = Math.min(startCol, endCol);
+    const right = Math.max(startCol, endCol);
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        const cell = cells[row * cols + col];
+        cell.element.classList.add('wall-preview');
+        wallPreviewCells.push(cell);
+      }
+    }
+  }
+
+  function drawWallRectangle(startIndex, endIndex) {
+    const startRow = Math.floor(startIndex / cols);
+    const startCol = startIndex % cols;
+    const endRow = Math.floor(endIndex / cols);
+    const endCol = endIndex % cols;
+    const top = Math.min(startRow, endRow);
+    const bottom = Math.max(startRow, endRow);
+    const left = Math.min(startCol, endCol);
+    const right = Math.max(startCol, endCol);
+    for (let row = top; row <= bottom; row++) {
+      if (left > 0) cells[row * cols + left - 1].wallRight = true;
+      if (right < cols - 1) cells[row * cols + right].wallRight = true;
+    }
+    for (let col = left; col <= right; col++) {
+      if (top > 0) cells[(top - 1) * cols + col].wallBottom = true;
+      if (bottom < rows - 1) cells[bottom * cols + col].wallBottom = true;
+    }
   }
 
   selectedColorName.textContent = fillColors.find(color => color.value === selectedFill)?.name || fillColors[0].name;
@@ -180,6 +226,10 @@
         }
       });
       button.addEventListener('pointerdown', event => {
+        if (mode === 'wall' && event.isPrimary) {
+          wallDrag = { startIndex: index, currentIndex: index, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dragging: false };
+          return;
+        }
         if (mode !== 'letter' || event.pointerType === 'mouse' || !event.isPrimary || !cell.letter) return;
         touchLetterDrag = { source: cell, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dragging: false, target: null };
       });
@@ -218,6 +268,18 @@
   });
   buttons.forEach(button => button.addEventListener('click', () => { selectedCell = null; setMode(button.dataset.mode); refreshRelated(); }));
   document.addEventListener('pointermove', event => {
+    if (wallDrag && event.pointerId === wallDrag.pointerId) {
+      const distance = Math.hypot(event.clientX - wallDrag.startX, event.clientY - wallDrag.startY);
+      const element = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cell');
+      const target = element ? cells.find(item => item.element === element) : null;
+      if (distance >= 10 && target && target.element !== cells[wallDrag.startIndex].element) wallDrag.dragging = true;
+      if (wallDrag.dragging) {
+        event.preventDefault();
+        wallDrag.currentIndex = target ? cells.indexOf(target) : null;
+        if (wallDrag.currentIndex !== null) setWallPreview(wallDrag.startIndex, wallDrag.currentIndex);
+        else clearWallPreview();
+      }
+    }
     if (!touchLetterDrag || event.pointerId !== touchLetterDrag.pointerId) return;
     const distance = Math.hypot(event.clientX - touchLetterDrag.startX, event.clientY - touchLetterDrag.startY);
     if (!touchLetterDrag.dragging && distance < 8) return;
@@ -232,6 +294,20 @@
     touchLetterDrag.source.element.classList.toggle('drag-source', true);
   }, { passive: false });
   document.addEventListener('pointerup', event => {
+    if (wallDrag && event.pointerId === wallDrag.pointerId) {
+      const drag = wallDrag;
+      wallDrag = null;
+      clearWallPreview();
+      if (drag.dragging) {
+        const element = document.elementFromPoint(event.clientX, event.clientY)?.closest('.cell');
+        const target = element ? cells.find(item => item.element === element) : null;
+        if (target) {
+          drawWallRectangle(drag.startIndex, cells.indexOf(target));
+          refreshRelated();
+        }
+        suppressWallClickUntil = Date.now() + 500;
+      }
+    }
     if (!touchLetterDrag || event.pointerId !== touchLetterDrag.pointerId) return;
     const drag = touchLetterDrag;
     touchLetterDrag = null;
@@ -251,6 +327,10 @@
     }
   });
   document.addEventListener('pointercancel', event => {
+    if (wallDrag && event.pointerId === wallDrag.pointerId) {
+      clearWallPreview();
+      wallDrag = null;
+    }
     if (!touchLetterDrag || event.pointerId !== touchLetterDrag.pointerId) return;
     touchLetterDrag.source.element.classList.remove('drag-source');
     touchLetterDrag.target?.element?.classList.remove('drop-target');
@@ -263,6 +343,7 @@
   });
   grid.addEventListener('click', event => {
     if (mode !== 'wall') return;
+    if (Date.now() < suppressWallClickUntil) return;
     const cell = event.target.closest('.cell');
     if (!cell) return;
     const index = cells.findIndex(item => item.element === cell);
